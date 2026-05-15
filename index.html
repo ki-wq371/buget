@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>분기별 예산집행 대시보드</title>
+<meta name="description" content="부서별 분기 예산집행 현황을 시각적으로 확인할 수 있는 대시보드">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#0f1117;
+    --surface:#1a1d27;
+    --surface2:#242836;
+    --border:#2e3348;
+    --text:#e4e6f0;
+    --text-muted:#8b8fa8;
+    --accent:#6c5ce7;
+    --accent-light:#a29bfe;
+    --accent-glow:rgba(108,92,231,.25);
+    --success:#00cec9;
+    --success-glow:rgba(0,206,201,.2);
+    --warning:#fdcb6e;
+    --danger:#ff7675;
+    --gradient:linear-gradient(135deg,#6c5ce7,#a29bfe);
+    --radius:14px;
+    --radius-sm:10px;
+  }
+  body{
+    font-family:'Inter',system-ui,-apple-system,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    min-height:100vh;
+    padding:0;
+    overflow-x:hidden;
+  }
+  /* animated bg blobs */
+  body::before,body::after{
+    content:'';position:fixed;border-radius:50%;filter:blur(120px);opacity:.12;pointer-events:none;z-index:0;
+  }
+  body::before{
+    width:500px;height:500px;background:#6c5ce7;top:-120px;left:-100px;
+    animation:blobMove 18s ease-in-out infinite alternate;
+  }
+  body::after{
+    width:400px;height:400px;background:#00cec9;bottom:-80px;right:-80px;
+    animation:blobMove 22s ease-in-out infinite alternate-reverse;
+  }
+  @keyframes blobMove{
+    0%{transform:translate(0,0) scale(1)}
+    50%{transform:translate(60px,40px) scale(1.15)}
+    100%{transform:translate(-30px,70px) scale(0.95)}
+  }
+
+  .wrapper{
+    position:relative;z-index:1;
+    max-width:820px;margin:0 auto;padding:2rem 1.5rem 3rem;
+  }
+
+  /* Header */
+  .header{text-align:center;margin-bottom:2.5rem;}
+  .header h1{
+    font-size:1.85rem;font-weight:800;
+    background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent;
+    letter-spacing:-.02em;margin-bottom:.35rem;
+  }
+  .header p{font-size:.88rem;color:var(--text-muted);font-weight:400;}
+
+  /* Glass card */
+  .card{
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    padding:1.6rem;
+    margin-bottom:1.5rem;
+    backdrop-filter:blur(12px);
+    transition:border-color .3s,box-shadow .3s;
+  }
+  .card:hover{border-color:rgba(108,92,231,.35);box-shadow:0 0 30px var(--accent-glow);}
+  .card-title{
+    font-size:.82rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;
+    color:var(--accent-light);margin-bottom:1.2rem;
+    display:flex;align-items:center;gap:.5rem;
+  }
+  .card-title::before{
+    content:'';width:4px;height:16px;border-radius:4px;background:var(--gradient);
+  }
+
+  /* Form layout */
+  .form-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:.9rem;
+  }
+  .form-group{display:flex;flex-direction:column;gap:.3rem;}
+  .form-group.full{grid-column:1/-1;}
+  .form-group label{
+    font-size:.75rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;
+  }
+  .form-group input{
+    background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);
+    padding:.65rem .85rem;color:var(--text);font-size:.95rem;font-family:inherit;
+    outline:none;transition:border-color .25s,box-shadow .25s;
+  }
+  .form-group input:focus{
+    border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow);
+  }
+  .form-group input::placeholder{color:var(--text-muted);opacity:.5;}
+
+  .btn{
+    grid-column:1/-1;
+    background:var(--gradient);border:none;border-radius:var(--radius-sm);
+    padding:.75rem;color:#fff;font-size:.95rem;font-weight:700;font-family:inherit;
+    cursor:pointer;letter-spacing:.02em;
+    transition:transform .15s,box-shadow .25s;
+    margin-top:.4rem;
+  }
+  .btn:hover{transform:translateY(-2px);box-shadow:0 8px 24px var(--accent-glow);}
+  .btn:active{transform:translateY(0);}
+
+  /* Summary */
+  #summary{
+    font-size:1.15rem;
+    font-weight:600;
+    padding:1.1rem 1.4rem;
+    background:linear-gradient(135deg,rgba(108,92,231,.12),rgba(0,206,201,.08));
+    border:1px solid rgba(108,92,231,.25);
+    border-radius:var(--radius-sm);
+    color:var(--text);
+    letter-spacing:.01em;
+    min-height:1.5em;
+    transition:opacity .3s;
+    text-align:center;
+  }
+
+  /* Summary cards row */
+  .summary-cards{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:.9rem;margin-bottom:1.5rem;
+  }
+  .stat-card{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);
+    padding:1.1rem;text-align:center;
+    transition:border-color .3s,transform .2s,box-shadow .3s;
+  }
+  .stat-card:hover{
+    border-color:rgba(108,92,231,.4);transform:translateY(-3px);box-shadow:0 8px 20px var(--accent-glow);
+  }
+  .stat-card .label{font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);margin-bottom:.4rem;}
+  .stat-card .value{font-size:1.5rem;font-weight:800;color:var(--accent-light);}
+  .stat-card .unit{font-size:.7rem;color:var(--text-muted);margin-top:.15rem;}
+  .stat-card:nth-child(2) .value{color:var(--success);}
+  .stat-card:nth-child(3) .value{color:var(--warning);}
+
+  /* Chart */
+  .chart-wrap{
+    position:relative;
+    background:var(--surface2);border-radius:var(--radius-sm);
+    padding:1rem;margin-top:.3rem;
+  }
+
+  /* Responsive */
+  @media(max-width:540px){
+    .form-grid{grid-template-columns:1fr;}
+    .summary-cards{grid-template-columns:1fr;}
+    .header h1{font-size:1.45rem;}
+    .wrapper{padding:1.2rem 1rem 2rem;}
+  }
+
+  /* fade-in animation */
+  .fade-in{animation:fadeIn .5s ease forwards;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>📊 분기별 예산집행 대시보드</h1>
+    <p>부서별 분기 예산집행 현황을 시각적으로 확인합니다</p>
+  </div>
+
+  <!-- Summary Cards -->
+  <div class="summary-cards" id="summaryCards" style="display:none;">
+    <div class="stat-card">
+      <div class="label">총 집행액</div>
+      <div class="value" id="statTotal">—</div>
+      <div class="unit">백만원</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">최대 분기</div>
+      <div class="value" id="statMax">—</div>
+      <div class="unit">가장 높은 집행</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">분기 평균</div>
+      <div class="value" id="statAvg">—</div>
+      <div class="unit">백만원</div>
+    </div>
+  </div>
+
+  <!-- Input Form -->
+  <div class="card">
+    <div class="card-title">데이터 입력</div>
+    <div class="form-grid">
+      <div class="form-group full">
+        <label for="dept">부서명</label>
+        <input id="dept" type="text" placeholder="예: 기획재정과">
+      </div>
+      <div class="form-group">
+        <label for="q1">Q1 (1분기)</label>
+        <input id="q1" type="number" placeholder="백만원">
+      </div>
+      <div class="form-group">
+        <label for="q2">Q2 (2분기)</label>
+        <input id="q2" type="number" placeholder="백만원">
+      </div>
+      <div class="form-group">
+        <label for="q3">Q3 (3분기)</label>
+        <input id="q3" type="number" placeholder="백만원">
+      </div>
+      <div class="form-group">
+        <label for="q4">Q4 (4분기)</label>
+        <input id="q4" type="number" placeholder="백만원">
+      </div>
+      <button class="btn" onclick="show()">📈 표시</button>
+    </div>
+  </div>
+
+  <!-- Chart Area -->
+  <div class="card" id="chartCard" style="display:none;">
+    <div class="card-title">분기별 집행 현황</div>
+    <div class="chart-wrap">
+      <canvas id="chart" width="600" height="300"></canvas>
+    </div>
+  </div>
+
+  <!-- Summary Area -->
+  <div class="card" id="summaryCard" style="display:none;">
+    <div class="card-title">요약 통계</div>
+    <div id="summary"></div>
+  </div>
+
+</div>
+
+<script>
+let myChart = null;
+
+function show() {
+  // 1. 입력값 읽기
+  const dept = document.getElementById('dept').value.trim();
+  const q1 = Number(document.getElementById('q1').value);
+  const q2 = Number(document.getElementById('q2').value);
+  const q3 = Number(document.getElementById('q3').value);
+  const q4 = Number(document.getElementById('q4').value);
+
+  const values = [q1, q2, q3, q4];
+  const labels = ['Q1', 'Q2', 'Q3', 'Q4'];
+
+  // 2. 계산
+  const total = q1 + q2 + q3 + q4;
+  const avg = (total / 4).toFixed(1);
+
+  // 최대 분기 (동률 시 가장 빠른 분기)
+  let maxVal = -Infinity;
+  let maxLabel = 'Q1';
+  for (let i = 0; i < 4; i++) {
+    if (values[i] > maxVal) {
+      maxVal = values[i];
+      maxLabel = labels[i];
+    }
+  }
+
+  // 3. 요약 문자열 (명세 형식 정확히 준수)
+  const summaryText = `총합:${total} / 최대:${maxLabel} / 평균:${avg}`;
+  document.getElementById('summary').textContent = summaryText;
+
+  // 4. 상단 카드 업데이트
+  document.getElementById('statTotal').textContent = total.toLocaleString();
+  document.getElementById('statMax').textContent = maxLabel;
+  document.getElementById('statAvg').textContent = avg;
+
+  // 5. 카드 표시
+  document.getElementById('summaryCards').style.display = 'grid';
+  document.getElementById('summaryCards').className = 'summary-cards fade-in';
+  document.getElementById('chartCard').style.display = 'block';
+  document.getElementById('chartCard').className = 'card fade-in';
+  document.getElementById('summaryCard').style.display = 'block';
+  document.getElementById('summaryCard').className = 'card fade-in';
+
+  // 6. 차트 그리기
+  if (myChart) {
+    myChart.destroy();
+  }
+
+  const ctx = document.getElementById('chart').getContext('2d');
+
+  // 색상: 최대 분기 강조
+  const barColors = values.map((v, i) => {
+    if (v === maxVal && labels[i] === maxLabel) {
+      return 'rgba(108, 92, 231, 1)';
+    }
+    return 'rgba(108, 92, 231, 0.45)';
+  });
+
+  const borderColors = values.map((v, i) => {
+    if (v === maxVal && labels[i] === maxLabel) {
+      return 'rgba(162, 155, 254, 1)';
+    }
+    return 'rgba(108, 92, 231, 0.7)';
+  });
+
+  myChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: dept ? `${dept} 집행액 (백만원)` : '집행액 (백만원)',
+        data: values,
+        backgroundColor: barColors,
+        borderColor: borderColors,
+        borderWidth: 2,
+        borderRadius: 8,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      animation: {
+        duration: 800,
+        easing: 'easeOutQuart'
+      },
+      plugins: {
+        legend: {
+          labels: {
+            color: '#e4e6f0',
+            font: { family: 'Inter', size: 13, weight: '600' },
+            padding: 16
+          }
+        },
+        tooltip: {
+          backgroundColor: '#1a1d27',
+          titleColor: '#a29bfe',
+          bodyColor: '#e4e6f0',
+          borderColor: '#2e3348',
+          borderWidth: 1,
+          cornerRadius: 10,
+          padding: 12,
+          titleFont: { family: 'Inter', weight: '700' },
+          bodyFont: { family: 'Inter' },
+          callbacks: {
+            label: function(context) {
+              return ` ${context.parsed.y.toLocaleString()} 백만원`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: {
+            color: '#8b8fa8',
+            font: { family: 'Inter', size: 13, weight: '600' }
+          },
+          grid: { display: false },
+          border: { color: '#2e3348' }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: {
+            color: '#8b8fa8',
+            font: { family: 'Inter', size: 12 },
+            callback: function(value) {
+              return value.toLocaleString();
+            }
+          },
+          grid: { color: 'rgba(46,51,72,0.5)', lineWidth: 1 },
+          border: { color: '#2e3348' }
+        }
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>
